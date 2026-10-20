@@ -1,0 +1,288 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+// User 表示一个用户
+type User struct {
+	Username     string
+	PasswordHash string
+}
+
+// UserRepository 定义用户数据的存取操作
+type UserRepository interface {
+	FindByUsername(username string) (User, bool)
+	Create(user User) error
+	Update(user User) error
+}
+
+// MemoryUserRepository 使用内存保存用户数据
+type MemoryUserRepository struct {
+	users map[string]User
+}
+
+func NewMemoryUserRepository() *MemoryUserRepository {
+	return &MemoryUserRepository{
+		users: make(map[string]User),
+	}
+}
+
+func (r *MemoryUserRepository) FindByUsername(username string) (User, bool) {
+	user, exists := r.users[username]
+	return user, exists
+}
+
+func (r *MemoryUserRepository) Create(user User) error {
+	if _, exists := r.users[user.Username]; exists {
+		return fmt.Errorf("账号已存在")
+	}
+	r.users[user.Username] = user
+	return nil
+}
+
+func (r *MemoryUserRepository) Update(user User) error {
+	if _, exists := r.users[user.Username]; !exists {
+		return fmt.Errorf("用户不存在")
+	}
+	r.users[user.Username] = user
+	return nil
+}
+
+var globalSalt, globalSaltErr = generateGlobalSalt()
+
+// CheckPassword 校验密码是否正确
+func (u *User) CheckPassword(password string) bool {
+	return hashPassword(password) == u.PasswordHash
+}
+
+// AuthService 封装用户信息
+type AuthService struct {
+	repository UserRepository
+}
+
+// NewAuthService 创建空的用户信息库，供注册、登录和修改密码使用
+func NewAuthService() *AuthService {
+	return &AuthService{
+		repository: NewMemoryUserRepository(),
+	}
+}
+
+// Register 注册一个新用户
+func (s *AuthService) Register(username, password string) error {
+	if username == "" || password == "" {
+		err := fmt.Errorf("账号或密码不能为空")
+		fmt.Println("注册失败，", err)
+		return err
+	}
+	if err := ensureGlobalSalt(); err != nil {
+		fmt.Println("注册失败，", err)
+		return err
+	}
+	user := User{
+		Username:     username,
+		PasswordHash: hashPassword(password),
+	}
+	if err := s.repository.Create(user); err != nil {
+		fmt.Println("注册失败，", err)
+		return err
+	}
+	fmt.Println("注册成功！请登录后修改密码。")
+	return nil
+}
+
+// Login 校验账号密码
+func (s *AuthService) Login(username, password string) error {
+	if username == "" || password == "" {
+		err := fmt.Errorf("账号或密码不能为空")
+		fmt.Println("登录失败，", err)
+		return err
+	}
+
+	user, exists := s.repository.FindByUsername(username)
+	if !exists {
+		err := fmt.Errorf("账号不存在")
+		fmt.Println("登录失败，", err)
+		return err
+	}
+	if !user.CheckPassword(password) {
+		err := fmt.Errorf("密码错误")
+		fmt.Println("登录失败，", err)
+		return err
+	}
+
+	fmt.Println("登录成功！")
+	return nil
+}
+
+// SetPassword 修改用户密码
+func (s *AuthService) SetPassword(username, password string) error {
+	if password == "" {
+		return fmt.Errorf("密码不能为空")
+	}
+	user, exists := s.repository.FindByUsername(username)
+	if !exists {
+		return fmt.Errorf("用户不存在")
+	}
+	if err := ensureGlobalSalt(); err != nil {
+		return err
+	}
+	user.PasswordHash = hashPassword(password)
+	return s.repository.Update(user)
+}
+
+// ChangePassword 校验旧密码后修改用户密码。
+func (s *AuthService) ChangePassword(username, oldPassword, newPassword string) error {
+	user, exists := s.repository.FindByUsername(username)
+	if !exists {
+		return fmt.Errorf("用户不存在")
+	}
+	if !user.CheckPassword(oldPassword) {
+		return fmt.Errorf("旧密码错误")
+	}
+	return s.SetPassword(username, newPassword)
+}
+
+func generateGlobalSalt() (string, error) {
+	salt := make([]byte, 32)
+	if _, err := rand.Read(salt); err != nil {
+		return "", fmt.Errorf("生成全局盐值失败: %w", err)
+	}
+	return hex.EncodeToString(salt), nil
+}
+
+func ensureGlobalSalt() error {
+	if globalSaltErr != nil {
+		return globalSaltErr
+	}
+	return nil
+}
+
+// hashPassword 用 SHA-256 计算密码和全局盐的哈希值
+func hashPassword(password string) string {
+	h := sha256.New()
+	h.Write([]byte(password + globalSalt))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// registerRequest 是注册接口预留的请求数据结构。
+type registerRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// loginRequest 是登录接口预留的请求数据结构。
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// changePasswordRequest 是修改密码接口预留的请求数据结构。
+type changePasswordRequest struct {
+	Username    string `json:"username"`
+	OldPassword string `json:"old_password"`
+	NewPassword string `json:"new_password"`
+}
+
+type apiResponse struct {
+	Message  string `json:"message"`
+	Username string `json:"username,omitempty"`
+}
+
+// registerHandler 处理前端的注册请求。
+//
+// 接口：POST /api/register
+// 请求：{"username":"账号","password":"密码"}
+// 响应：注册结果 JSON
+func registerHandler(auth *AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var request registerRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
+			return
+		}
+		if err := auth.Register(request.Username, request.Password); err != nil {
+			status := http.StatusBadRequest
+			if err.Error() == "账号已存在" {
+				status = http.StatusConflict
+			}
+			c.JSON(status, apiResponse{Message: err.Error()})
+			return
+		}
+		c.JSON(http.StatusCreated, apiResponse{Message: "注册成功"})
+	}
+}
+
+// loginHandler 处理前端的登录请求。
+//
+// 接口：POST /api/login
+// 请求：{"username":"账号","password":"密码"}
+// 响应：登录结果 JSON；当前未实现 Token，后续可在此处增加登录凭证。
+func loginHandler(auth *AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var request loginRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
+			return
+		}
+		if err := auth.Login(request.Username, request.Password); err != nil {
+			c.JSON(http.StatusUnauthorized, apiResponse{Message: err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, apiResponse{
+			Message:  "登录成功",
+			Username: request.Username,
+		})
+	}
+}
+
+// changePasswordHandler 处理前端的修改密码请求。
+//
+// 接口：PUT /api/password
+// 请求：{"username":"账号","old_password":"旧密码","new_password":"新密码"}
+// 响应：修改结果 JSON
+func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var request changePasswordRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
+			return
+		}
+		if err := auth.ChangePassword(
+			request.Username,
+			request.OldPassword,
+			request.NewPassword,
+		); err != nil {
+			status := http.StatusBadRequest
+			if err.Error() == "用户不存在" {
+				status = http.StatusNotFound
+			} else if err.Error() == "旧密码错误" {
+				status = http.StatusUnauthorized
+			}
+			c.JSON(status, apiResponse{Message: err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, apiResponse{Message: "密码修改成功"})
+	}
+}
+
+func main() {
+	auth := NewAuthService()
+	router := gin.Default()
+
+	// 前端接口路由。
+	router.POST("/api/register", registerHandler(auth))
+	router.POST("/api/login", loginHandler(auth))
+	router.PUT("/api/password", changePasswordHandler(auth))
+
+	fmt.Println("后端服务启动：http://localhost:8080")
+	if err := router.Run(":8080"); err != nil {
+		fmt.Println("后端服务启动失败：", err)
+	}
+}
