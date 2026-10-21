@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/gin-gonic/gin"
+	_ "modernc.org/sqlite"
 )
 
 // User 表示一个用户
@@ -20,44 +22,109 @@ type User struct {
 
 // UserRepository 定义用户数据的存取操作
 type UserRepository interface {
-	FindByUsername(username string) (User, bool)
+	FindByUsername(username string) (User, bool, error)
 	Create(user User) error
 	Update(user User) error
 }
 
-// MemoryUserRepository 使用内存保存用户数据
-type MemoryUserRepository struct {
-	users map[string]User
+// SQLiteUserRepository 使用 SQLite 保存用户数据
+type SQLiteUserRepository struct {
+	db *sql.DB
 }
 
-func NewMemoryUserRepository() *MemoryUserRepository {
-	return &MemoryUserRepository{
-		users: make(map[string]User),
+func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
 	}
+	repository := &SQLiteUserRepository{db: db}
+	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS users (
+			username TEXT PRIMARY KEY,
+			password_hash TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS settings (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);
+	`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	var salt string
+	err = db.QueryRow("SELECT value FROM settings WHERE key = 'global_salt'").Scan(&salt)
+	if err == sql.ErrNoRows {
+		salt, err = generateGlobalSalt()
+		if err == nil {
+			_, err = db.Exec("INSERT INTO settings (key, value) VALUES ('global_salt', ?)", salt)
+		}
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	globalSalt = salt
+	globalSaltErr = nil
+	return repository, nil
 }
 
-func (r *MemoryUserRepository) FindByUsername(username string) (User, bool) {
-	user, exists := r.users[username]
-	return user, exists
+func (r *SQLiteUserRepository) FindByUsername(username string) (User, bool, error) {
+	var user User
+	err := r.db.QueryRow(
+		"SELECT username, password_hash FROM users WHERE username = ?",
+		username,
+	).Scan(&user.Username, &user.PasswordHash)
+	if err == sql.ErrNoRows {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, err
+	}
+	return user, true, nil
 }
 
-func (r *MemoryUserRepository) Create(user User) error {
-	if _, exists := r.users[user.Username]; exists {
+func (r *SQLiteUserRepository) Create(user User) error {
+	_, exists, err := r.FindByUsername(user.Username)
+	if err != nil {
+		return err
+	}
+	if exists {
 		return fmt.Errorf("账号已存在")
 	}
-	r.users[user.Username] = user
-	return nil
+	_, err = r.db.Exec(
+		"INSERT INTO users (username, password_hash) VALUES (?, ?)",
+		user.Username,
+		user.PasswordHash,
+	)
+	return err
 }
 
-func (r *MemoryUserRepository) Update(user User) error {
-	if _, exists := r.users[user.Username]; !exists {
+func (r *SQLiteUserRepository) Update(user User) error {
+	result, err := r.db.Exec(
+		"UPDATE users SET password_hash = ? WHERE username = ?",
+		user.PasswordHash,
+		user.Username,
+	)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
 		return fmt.Errorf("用户不存在")
 	}
-	r.users[user.Username] = user
 	return nil
 }
 
-var globalSalt, globalSaltErr = generateGlobalSalt()
+func (r *SQLiteUserRepository) Close() error {
+	return r.db.Close()
+}
+
+var globalSalt string
+var globalSaltErr error
 
 // CheckPassword 校验密码是否正确
 func (u *User) CheckPassword(password string) bool {
@@ -67,6 +134,7 @@ func (u *User) CheckPassword(password string) bool {
 // AuthService 封装用户信息
 type AuthService struct {
 	repository UserRepository
+	close      func() error
 	tokenMu    sync.RWMutex
 	tokens     map[string]authToken
 }
@@ -75,12 +143,21 @@ type authToken struct {
 	username string
 }
 
-// NewAuthService 创建空的用户信息库，供注册、登录和修改密码使用
-func NewAuthService() *AuthService {
-	return &AuthService{
-		repository: NewMemoryUserRepository(),
-		tokens:     make(map[string]authToken),
+// NewAuthService 创建用户信息库，供注册、登录和修改密码使用
+func NewAuthService() (*AuthService, error) {
+	repository, err := NewSQLiteUserRepository("users.db")
+	if err != nil {
+		return nil, err
 	}
+	return &AuthService{
+		repository: repository,
+		close:      repository.Close,
+		tokens:     make(map[string]authToken),
+	}, nil
+}
+
+func (s *AuthService) Close() error {
+	return s.close()
 }
 
 // Register 注册一个新用户
@@ -114,7 +191,11 @@ func (s *AuthService) Login(username, password string) error {
 		return err
 	}
 
-	user, exists := s.repository.FindByUsername(username)
+	user, exists, err := s.repository.FindByUsername(username)
+	if err != nil {
+		fmt.Println("登录失败，", err)
+		return err
+	}
 	if !exists {
 		err := fmt.Errorf("账号不存在")
 		fmt.Println("登录失败，", err)
@@ -132,7 +213,9 @@ func (s *AuthService) Login(username, password string) error {
 
 // CreateToken 为登录成功的用户创建临时 token。
 func (s *AuthService) CreateToken(username string) (string, error) {
-	if _, exists := s.repository.FindByUsername(username); !exists {
+	if _, exists, err := s.repository.FindByUsername(username); err != nil {
+		return "", err
+	} else if !exists {
 		return "", fmt.Errorf("用户不存在")
 	}
 	token, err := generateToken()
@@ -172,7 +255,10 @@ func (s *AuthService) SetPassword(username, password string) error {
 	if password == "" {
 		return fmt.Errorf("密码不能为空")
 	}
-	user, exists := s.repository.FindByUsername(username)
+	user, exists, err := s.repository.FindByUsername(username)
+	if err != nil {
+		return err
+	}
 	if !exists {
 		return fmt.Errorf("用户不存在")
 	}
@@ -185,7 +271,10 @@ func (s *AuthService) SetPassword(username, password string) error {
 
 // ChangePassword 校验旧密码后修改用户密码。
 func (s *AuthService) ChangePassword(username, oldPassword, newPassword string) error {
-	user, exists := s.repository.FindByUsername(username)
+	user, exists, err := s.repository.FindByUsername(username)
+	if err != nil {
+		return err
+	}
 	if !exists {
 		return fmt.Errorf("用户不存在")
 	}
@@ -319,11 +408,7 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
 			return
 		}
-		token := request.Token
-		if authorization := c.GetHeader("Authorization"); strings.HasPrefix(authorization, "Bearer ") {
-			token = strings.TrimSpace(strings.TrimPrefix(authorization, "Bearer "))
-		}
-		username, err := auth.AuthenticateToken(token)
+		username, err := auth.AuthenticateToken(request.Token)
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, apiResponse{Message: err.Error()})
 			return
@@ -346,7 +431,7 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 			c.JSON(status, apiResponse{Message: err.Error()})
 			return
 		}
-		auth.DeleteToken(token)
+		auth.DeleteToken(request.Token)
 		c.JSON(http.StatusOK, apiResponse{
 			Message:  "密码修改成功",
 			Username: username,
@@ -376,7 +461,12 @@ func logoutHandler(auth *AuthService) gin.HandlerFunc {
 }
 
 func main() {
-	auth := NewAuthService()
+	auth, err := NewAuthService()
+	if err != nil {
+		fmt.Println("初始化数据库失败：", err)
+		return
+	}
+	defer auth.Close()
 	router := gin.Default()
 
 	// 前端接口路由。
