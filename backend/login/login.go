@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/gin-gonic/gin"
@@ -334,6 +333,10 @@ type changePasswordRequest struct {
 	Token       string `json:"token"`
 }
 
+type logoutRequest struct {
+	Token string `json:"token"`
+}
+
 type apiResponse struct {
 	Message  string `json:"message"`
 	Username string `json:"username,omitempty"`
@@ -445,17 +448,16 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 // 请求头：Authorization: Bearer <token>
 func logoutHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		authorization := c.GetHeader("Authorization")
-		if !strings.HasPrefix(authorization, "Bearer ") {
-			c.JSON(http.StatusUnauthorized, apiResponse{Message: "请提供有效的身份 token"})
+		var request logoutRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
 			return
 		}
-		token := strings.TrimSpace(strings.TrimPrefix(authorization, "Bearer "))
-		if _, err := auth.AuthenticateToken(token); err != nil {
+		if _, err := auth.AuthenticateToken(request.Token); err != nil {
 			c.JSON(http.StatusUnauthorized, apiResponse{Message: err.Error()})
 			return
 		}
-		auth.DeleteToken(token)
+		auth.DeleteToken(request.Token)
 		c.JSON(http.StatusOK, apiResponse{Message: "退出登录成功"})
 	}
 }
