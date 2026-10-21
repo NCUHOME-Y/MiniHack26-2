@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 )
@@ -65,12 +67,19 @@ func (u *User) CheckPassword(password string) bool {
 // AuthService 封装用户信息
 type AuthService struct {
 	repository UserRepository
+	tokenMu    sync.RWMutex
+	tokens     map[string]authToken
+}
+
+type authToken struct {
+	username string
 }
 
 // NewAuthService 创建空的用户信息库，供注册、登录和修改密码使用
 func NewAuthService() *AuthService {
 	return &AuthService{
 		repository: NewMemoryUserRepository(),
+		tokens:     make(map[string]authToken),
 	}
 }
 
@@ -121,6 +130,43 @@ func (s *AuthService) Login(username, password string) error {
 	return nil
 }
 
+// CreateToken 为登录成功的用户创建临时 token。
+func (s *AuthService) CreateToken(username string) (string, error) {
+	if _, exists := s.repository.FindByUsername(username); !exists {
+		return "", fmt.Errorf("用户不存在")
+	}
+	token, err := generateToken()
+	if err != nil {
+		return "", err
+	}
+	s.tokenMu.Lock()
+	s.tokens[token] = authToken{username: username}
+	s.tokenMu.Unlock()
+	return token, nil
+}
+
+// DeleteToken 使登录 token 立即失效。
+func (s *AuthService) DeleteToken(token string) {
+	s.tokenMu.Lock()
+	delete(s.tokens, token)
+	s.tokenMu.Unlock()
+}
+
+// AuthenticateToken 校验 token 并返回对应的用户名。
+func (s *AuthService) AuthenticateToken(token string) (string, error) {
+	if token == "" {
+		return "", fmt.Errorf("身份 token 不能为空")
+	}
+
+	s.tokenMu.RLock()
+	auth, exists := s.tokens[token]
+	s.tokenMu.RUnlock()
+	if !exists {
+		return "", fmt.Errorf("身份 token 无效")
+	}
+	return auth.username, nil
+}
+
 // SetPassword 修改用户密码
 func (s *AuthService) SetPassword(username, password string) error {
 	if password == "" {
@@ -157,6 +203,14 @@ func generateGlobalSalt() (string, error) {
 	return hex.EncodeToString(salt), nil
 }
 
+func generateToken() (string, error) {
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return "", fmt.Errorf("生成身份 token 失败: %w", err)
+	}
+	return hex.EncodeToString(tokenBytes), nil
+}
+
 func ensureGlobalSalt() error {
 	if globalSaltErr != nil {
 		return globalSaltErr
@@ -188,18 +242,20 @@ type changePasswordRequest struct {
 	Username    string `json:"username"`
 	OldPassword string `json:"old_password"`
 	NewPassword string `json:"new_password"`
+	Token       string `json:"token"`
 }
 
 type apiResponse struct {
 	Message  string `json:"message"`
 	Username string `json:"username,omitempty"`
+	Token    string `json:"token,omitempty"`
 }
 
 // registerHandler 处理前端的注册请求。
 //
 // 接口：POST /api/register
 // 请求：{"username":"账号","password":"密码"}
-// 响应：注册结果 JSON
+// 响应：注册结果 JSON，不返回 token
 func registerHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request registerRequest
@@ -223,7 +279,7 @@ func registerHandler(auth *AuthService) gin.HandlerFunc {
 //
 // 接口：POST /api/login
 // 请求：{"username":"账号","password":"密码"}
-// 响应：登录结果 JSON；当前未实现 Token，后续可在此处增加登录凭证。
+// 响应：登录结果 JSON，包含身份 token。
 func loginHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request loginRequest
@@ -235,9 +291,15 @@ func loginHandler(auth *AuthService) gin.HandlerFunc {
 			c.JSON(http.StatusUnauthorized, apiResponse{Message: err.Error()})
 			return
 		}
+		token, err := auth.CreateToken(request.Username)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, apiResponse{Message: err.Error()})
+			return
+		}
 		c.JSON(http.StatusOK, apiResponse{
 			Message:  "登录成功",
 			Username: request.Username,
+			Token:    token,
 		})
 	}
 }
@@ -245,8 +307,11 @@ func loginHandler(auth *AuthService) gin.HandlerFunc {
 // changePasswordHandler 处理前端的修改密码请求。
 //
 // 接口：PUT /api/password
-// 请求：{"username":"账号","old_password":"旧密码","new_password":"新密码"}
-// 响应：修改结果 JSON
+// 请求：Authorization: Bearer <token>
+//
+//	{"username":"账号","old_password":"旧密码","new_password":"新密码","token":"可选"}
+//
+// 响应：修改结果 JSON；修改密码成功后当前 token 失效
 func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request changePasswordRequest
@@ -254,8 +319,21 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
 			return
 		}
+		token := request.Token
+		if authorization := c.GetHeader("Authorization"); strings.HasPrefix(authorization, "Bearer ") {
+			token = strings.TrimSpace(strings.TrimPrefix(authorization, "Bearer "))
+		}
+		username, err := auth.AuthenticateToken(token)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, apiResponse{Message: err.Error()})
+			return
+		}
+		if request.Username != "" && request.Username != username {
+			c.JSON(http.StatusUnauthorized, apiResponse{Message: "身份 token 与账号不匹配"})
+			return
+		}
 		if err := auth.ChangePassword(
-			request.Username,
+			username,
 			request.OldPassword,
 			request.NewPassword,
 		); err != nil {
@@ -268,7 +346,32 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 			c.JSON(status, apiResponse{Message: err.Error()})
 			return
 		}
-		c.JSON(http.StatusOK, apiResponse{Message: "密码修改成功"})
+		auth.DeleteToken(token)
+		c.JSON(http.StatusOK, apiResponse{
+			Message:  "密码修改成功",
+			Username: username,
+		})
+	}
+}
+
+// logoutHandler 处理退出登录请求。
+//
+// 接口：POST /api/logout
+// 请求头：Authorization: Bearer <token>
+func logoutHandler(auth *AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		authorization := c.GetHeader("Authorization")
+		if !strings.HasPrefix(authorization, "Bearer ") {
+			c.JSON(http.StatusUnauthorized, apiResponse{Message: "请提供有效的身份 token"})
+			return
+		}
+		token := strings.TrimSpace(strings.TrimPrefix(authorization, "Bearer "))
+		if _, err := auth.AuthenticateToken(token); err != nil {
+			c.JSON(http.StatusUnauthorized, apiResponse{Message: err.Error()})
+			return
+		}
+		auth.DeleteToken(token)
+		c.JSON(http.StatusOK, apiResponse{Message: "退出登录成功"})
 	}
 }
 
@@ -279,6 +382,7 @@ func main() {
 	// 前端接口路由。
 	router.POST("/api/register", registerHandler(auth))
 	router.POST("/api/login", loginHandler(auth))
+	router.POST("/api/logout", logoutHandler(auth))
 	router.PUT("/api/password", changePasswordHandler(auth))
 
 	fmt.Println("后端服务启动：http://localhost:8080")
