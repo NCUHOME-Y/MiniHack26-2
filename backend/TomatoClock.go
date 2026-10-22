@@ -144,7 +144,7 @@ type authToken struct {
 
 // NewAuthService 创建用户信息库，供注册、登录和修改密码使用
 func NewAuthService() (*AuthService, error) {
-	repository, err := NewSQLiteUserRepository("users.db")
+	repository, err := NewSQLiteUserRepository("TomatoClockDate.db")
 	if err != nil {
 		return nil, err
 	}

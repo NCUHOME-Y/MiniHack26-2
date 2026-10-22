@@ -1,4 +1,4 @@
-module login
+module TomatoClock
 
 go 1.27.1
 
