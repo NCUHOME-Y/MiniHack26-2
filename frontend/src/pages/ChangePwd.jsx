@@ -18,30 +18,28 @@ function ChangePwd({ switchPage }) {
     setLoading(true);
     try {
       // 替换地址:接口路径是 /api/password，方法必须是 PUT
-      const url = 'http://127.0.0.1:4523/m1/8949616-8753380-default/api/password';
+      //const url = 'http://127.0.0.1:4523/m1/8949616-8753380-default/api/password';
       
-      const response = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
+      const res = await fetch('/api/password', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: values.username,
+        old_password: values.old_password,
+        new_password: values.new_password,
+        token: myToken,// 放body
+      }),
+    });
+    const data = await res.json();
 
-          'Authorization': `Bearer ${myToken}` 
-        },
-
-        body: JSON.stringify({
-          username: values.username,
-          old_password: values.old_password,
-          new_password: values.new_password
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('修改失败，可能是原密码错误');
-      }
+      if (!res.ok) {
+      throw new Error(data.message || '修改失败');
+    }
 
       message.success("密码修改成功！请重新登录。");
       // 修改成功后清除旧 token，强制退回登录页
       localStorage.removeItem('myToken');
+      localStorage.removeItem('username');//顺便把username也清了吧
       switchPage('login');
       
     } catch (error) {

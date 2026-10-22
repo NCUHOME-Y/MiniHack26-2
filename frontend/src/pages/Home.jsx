@@ -1,7 +1,7 @@
-function Home({ switchPage }) {
+function Home({ switchPage,onLogout }) {
   const handleLogout = () => {
     localStorage.removeItem('myToken');
-    switchPage('login');
+    //switchPage('login');
   };
 
   return (
@@ -18,7 +18,7 @@ function Home({ switchPage }) {
           修改密码
         </button>
 
-        <button className="login-btn" style={{ backgroundColor: '#ccc', color: '#333' }} onClick={handleLogout}>
+        <button className="login-btn" style={{ backgroundColor: '#ccc', color: '#333' }} onClick={onLogout}>
           退出登录
         </button>
       </div>

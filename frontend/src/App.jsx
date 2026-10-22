@@ -3,13 +3,38 @@ import './App.css';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ChangePwd from './pages/ChangePwd'; 
-import Home from './pages/Home'; 
+import Home from './pages/Home'; //
 
 function App() {
   const [currentPage, setCurrentPage] = useState(() => {
     return localStorage.getItem('myToken') ? 'home' : 'login';
   });
 
+  //退出登录的逻辑（通过onLogout传给主页面
+  const handleLogout=async()=>{
+    const myToken= localStorage.getItem('myToken');
+    if(myToken){
+      await fetch('/api/logout',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({token:myToken}),
+      }).catch(()=>{});
+
+    }
+    localStorage.removeItem('myToken');
+    localStorage.removeItem('username');
+    setCurrentPage('login');
+  }
+  // 番茄钟页面(全屏,不套卡片框架
+  if (currentPage === 'home') {
+    return (
+      <Home
+        switchPage={setCurrentPage}
+        onLogout={handleLogout}
+      />
+    );
+  }
+  
   return (
     <div className="page-bg">
       <div className="card">
@@ -27,7 +52,7 @@ function App() {
           
           {currentPage === 'login' && <Login switchPage={setCurrentPage} />}
           {currentPage === 'register' && <Register switchPage={setCurrentPage} />}
-          {currentPage === 'home' && <Home switchPage={setCurrentPage} />}
+          
           {currentPage === 'changePwd' && <ChangePwd switchPage={setCurrentPage} />}
           
           <p className="down">© 2026 番茄专注</p>

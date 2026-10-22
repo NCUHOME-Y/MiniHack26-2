@@ -2,37 +2,36 @@ import { useState } from 'react';
 import { Form, Input, Button, message } from 'antd';
 
 function Login({ switchPage }) {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);//
 
   const onFinish = async (values) => {
     setLoading(true);
     try {
       // 替换地址
-       const url = 'http://localhost:8080/api/login';
+      // const url = 'http://localhost:8080/api/login';
       
-      const response = await fetch(url, {
+      const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: values.username,
-          password: values.password
-        })
+          password: values.password,
+        }),
       });
+      const data = await res.json();
 
-      if (!response.ok) {
-        throw new Error('账号或密码错误');
+      if (!res.ok) {
+        throw new Error(data.message || '登录失败');
       }
 
-      const data = await response.json();
-      console.log("后端登录返回的数据：", data);
+      localStorage.setItem('myToken', data.token);
+      localStorage.setItem('username', data.username || values.username);
       
       // 强行拦截测试
       //if (values.password !== '123456') {
       //  throw new Error('密码必须是 123456');
       // }
 
-      const token = data.token || 'fake-token-123'; 
-      localStorage.setItem('myToken', token);
       
       message.success("登录成功！");
       switchPage('home');
@@ -40,7 +39,7 @@ function Login({ switchPage }) {
     } catch (error) {
       message.error(error.message || "登录失败，请检查网络");
     } finally {
-      setLoading(false);
+      setLoading(false);//
     }
   };
 

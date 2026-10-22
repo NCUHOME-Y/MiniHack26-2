@@ -8,31 +8,29 @@ function Register({ switchPage }) {
     setLoading(true);
     try {
       //替换地址:
-      const url = 'http://127.0.0.1:4523/m1/8949616-8753380-default/api/register';
+      //const url = 'http://127.0.0.1:4523/m1/8949616-8753380-default/api/register';
       
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: values.username,
-          password: values.password
-        })
-      });
+     const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: values.username,
+        password: values.password,
+      }),
+    });
 
-      if (response.status === 201) {
-        message.success("注册成功！请去登录");
-        switchPage('login');
-      } else if (response.status === 409) {
-        message.error("注册失败：账号已存在");
-      } else if (response.status === 400) {
-        message.error("注册失败：参数格式有误");
-      } else {
-        message.error("注册失败，未知错误");
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.message || '注册失败');
       }
-    } catch (error) {
-      message.warning("未连接后端，强制测试注册成功");
+
+      message.success('注册成功！请去登录');
       switchPage('login');
+    } catch (error) {
+    message.error(error.message || '注册失败');
     } finally {
+
       setLoading(false);
     }
   };
