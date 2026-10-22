@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sync"
 
 	"github.com/gin-gonic/gin"
@@ -24,6 +25,7 @@ type UserRepository interface {
 	FindByUsername(username string) (User, bool, error)
 	Create(user User) error
 	Update(user User) error
+	SaveDiary(username, date, message string) error
 }
 
 // SQLiteUserRepository 使用 SQLite 保存用户数据
@@ -116,6 +118,29 @@ func (r *SQLiteUserRepository) Update(user User) error {
 		return fmt.Errorf("用户不存在")
 	}
 	return nil
+}
+
+var diaryUsernamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
+	if !diaryUsernamePattern.MatchString(username) {
+		return fmt.Errorf("账号格式无效")
+	}
+	tableName := username + "_diary"
+	_, err := r.db.Exec(fmt.Sprintf(`
+		CREATE TABLE IF NOT EXISTS "%s" (
+			date TEXT PRIMARY KEY,
+			message TEXT NOT NULL
+		)`, tableName))
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(
+		fmt.Sprintf(`INSERT INTO "%s" (date, message) VALUES (?, ?)`, tableName),
+		date,
+		message,
+	)
+	return err
 }
 
 func (r *SQLiteUserRepository) Close() error {
@@ -337,6 +362,12 @@ type logoutRequest struct {
 	Token string `json:"token"`
 }
 
+type diaryRequest struct {
+	Username string `json:"username"`
+	Date     string `json:"date"`
+	Message  string `json:"message"`
+}
+
 type apiResponse struct {
 	Message  string `json:"message"`
 	Username string `json:"username,omitempty"`
@@ -462,6 +493,33 @@ func logoutHandler(auth *AuthService) gin.HandlerFunc {
 	}
 }
 
+// diaryHandler 保存一篇日记。
+//
+// 接口：POST /api/diary-storage
+// 请求：{"username":"账号","date":"日期","message":"日记内容"}
+func diaryHandler(auth *AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var request diaryRequest
+		if err := c.ShouldBindJSON(&request); err != nil {
+			c.JSON(http.StatusBadRequest, apiResponse{Message: "请求体必须是有效的 JSON"})
+			return
+		}
+		if request.Username == "" || request.Date == "" || request.Message == "" {
+			c.JSON(http.StatusBadRequest, apiResponse{Message: "账号、日期和日记内容不能为空"})
+			return
+		}
+		if err := auth.repository.SaveDiary(request.Username, request.Date, request.Message); err != nil {
+			status := http.StatusInternalServerError
+			if err.Error() == "账号格式无效" {
+				status = http.StatusBadRequest
+			}
+			c.JSON(status, apiResponse{Message: err.Error()})
+			return
+		}
+		c.JSON(http.StatusCreated, apiResponse{Message: "日记保存成功", Username: request.Username})
+	}
+}
+
 func main() {
 	auth, err := NewAuthService()
 	if err != nil {
@@ -476,6 +534,7 @@ func main() {
 	router.POST("/api/login", loginHandler(auth))
 	router.POST("/api/logout", logoutHandler(auth))
 	router.PUT("/api/password", changePasswordHandler(auth))
+	router.POST("/api/diary-storage", diaryHandler(auth))
 
 	fmt.Println("后端服务启动：http://localhost:8080")
 	if err := router.Run(":8080"); err != nil {
