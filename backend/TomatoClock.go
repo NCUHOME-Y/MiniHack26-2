@@ -164,6 +164,7 @@ func (r *SQLiteUserRepository) ReadDiary(username string, limit int) ([]Diary, e
 		if err := rows.Scan(&diary.Date, &diary.Message); err != nil {
 			return nil, err
 		}
+		diary.Username = username
 		diaries = append(diaries, diary)
 	}
 	if err := rows.Err(); err != nil {
@@ -403,8 +404,9 @@ type diaryReadRequest struct {
 }
 
 type Diary struct {
-	Date    string `json:"date"`
-	Message string `json:"message"`
+	Username string `json:"username"`
+	Date     string `json:"date"`
+	Message  string `json:"message"`
 }
 
 type apiResponse struct {
@@ -563,6 +565,7 @@ func diaryHandler(auth *AuthService) gin.HandlerFunc {
 //
 // 接口：POST /api/diary-read
 // 请求：{"username":"账号","limit":10}
+// 响应：[{"username":"账号","date":"日期","message":"日记内容"}]
 func diaryReadHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request diaryReadRequest
