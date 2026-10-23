@@ -32,7 +32,7 @@ function JournalEntryCard({ entry }) {
   )
 }
 
-export function JournalPanel({ onToast }) {
+export function JournalPanel({ onToast, onAvatarClick }) {
   const { items, total, status, addJournal, reload } = useJournals(3)
   const [editorOpen, setEditorOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
@@ -53,7 +53,7 @@ export function JournalPanel({ onToast }) {
   return (
     <aside className="journal-panel" aria-labelledby="journal-heading">
       <div className="journal-profile">
-        <div className="journal-avatar" aria-hidden="true">
+        <div className="journal-avatar" onClick={onAvatarClick} style={{ cursor: 'pointer' }}>
           {CURRENT_USER.initial}
         </div>
         <p className="journal-profile__name">{CURRENT_USER.name}</p>
