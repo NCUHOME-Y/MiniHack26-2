@@ -1,0 +1,9 @@
+# Go/SQLite local data
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+
+# Local editor and OS files
+.DS_Store
+.idea/
+.vscode/
