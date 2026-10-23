@@ -31,6 +31,7 @@ func NewAuthService() (*AuthService, error) {
 	}, nil
 }
 
+// Close 关闭数据库连接
 func (s *AuthService) Close() error {
 	return s.close()
 }
@@ -98,7 +99,7 @@ func (s *AuthService) CreateToken(username string) (string, error) {
 		return "", err
 	}
 	s.tokenMu.Lock()
-	s.tokens[token] = authToken{username: username}
+	s.tokens[token] = authToken{usertoken: username}
 	s.tokenMu.Unlock()
 	return token, nil
 }
@@ -122,7 +123,7 @@ func (s *AuthService) AuthenticateToken(token string) (string, error) {
 	if !exists {
 		return "", fmt.Errorf("身份 token 无效")
 	}
-	return auth.username, nil
+	return auth.usertoken, nil
 }
 
 // SetPassword 修改用户密码

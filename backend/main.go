@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -13,9 +12,9 @@ func main() {
 		return
 	}
 	defer auth.Close()
-	router := gin.Default()
+	router := gin.Default() //以默认方式创建一个路由器，默认使用了日志和恢复中间件
 
-	// 前端接口路由。
+	// 启动前端接口路由
 	router.POST("/api/register", registerHandler(auth))
 	router.POST("/api/login", loginHandler(auth))
 	router.POST("/api/logout", logoutHandler(auth))

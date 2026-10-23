@@ -2,12 +2,10 @@ package main
 
 import (
 	"net/http"
-
 	"github.com/gin-gonic/gin"
 )
 
-// registerHandler 处理前端的注册请求。
-//
+// registerHandler 处理前端的注册请求
 // 接口：POST /api/register
 // 请求：{"username":"账号","password":"密码"}
 // 响应：注册结果 JSON，不返回 token
@@ -30,8 +28,7 @@ func registerHandler(auth *AuthService) gin.HandlerFunc {
 	}
 }
 
-// loginHandler 处理前端的登录请求。
-//
+// loginHandler 处理前端的登录请求
 // 接口：POST /api/login
 // 请求：{"username":"账号","password":"密码"}
 // 响应：登录结果 JSON，包含身份 token。
@@ -59,13 +56,9 @@ func loginHandler(auth *AuthService) gin.HandlerFunc {
 	}
 }
 
-// changePasswordHandler 处理前端的修改密码请求。
-//
+// changePasswordHandler 处理前端的修改密码请求
 // 接口：PUT /api/password
-// 请求：Authorization: Bearer <token>
-//
-//	{"username":"账号","old_password":"旧密码","new_password":"新密码","token":"可选"}
-//
+// 请求：{"username":"账号","old_password":"旧密码","new_password":"新密码","token":"登录时的身份 token"}
 // 响应：修改结果 JSON；修改密码成功后当前 token 失效
 func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -105,10 +98,10 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 	}
 }
 
-// logoutHandler 处理退出登录请求。
-//
+// logoutHandler 处理退出登录请求
 // 接口：POST /api/logout
-// 请求头：Authorization: Bearer <token>
+// 请求：{"token":"登录时的身份 token"}
+// 响应：退出登录结果 JSON；退出登录成功后当前 token 失效
 func logoutHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request logoutRequest
@@ -125,10 +118,10 @@ func logoutHandler(auth *AuthService) gin.HandlerFunc {
 	}
 }
 
-// diaryHandler 保存一篇日记。
-//
+// diaryHandler 保存一篇日记
 // 接口：POST /api/diary-storage
 // 请求：{"username":"账号","date":"日期","message":"日记内容"}
+// 响应：保存结果 JSON
 func diaryHandler(auth *AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var request diaryRequest
@@ -152,8 +145,7 @@ func diaryHandler(auth *AuthService) gin.HandlerFunc {
 	}
 }
 
-// diaryReadHandler 按写入顺序读取日记。
-//
+// diaryReadHandler 按写入顺序读取日记
 // 接口：POST /api/diary-read
 // 请求：{"username":"账号","limit":10}
 // 响应：[{"username":"账号","date":"日期","message":"日记内容"}]

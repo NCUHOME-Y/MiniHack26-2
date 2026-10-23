@@ -3,8 +3,6 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"regexp"
-
 	_ "modernc.org/sqlite"
 )
 
@@ -22,6 +20,7 @@ type SQLiteUserRepository struct {
 	db *sql.DB
 }
 
+// 如果没有所需的数据库文件，就创建一个新的数据库文件，并创建所需的tables
 func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -29,7 +28,7 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 	}
 	repository := &SQLiteUserRepository{db: db}
 	_, err = db.Exec(`
-		CREATE TABLE IF NOT EXISTS users (
+		CREATE TABLE IF NOT EXISTS users ( 
 			username TEXT PRIMARY KEY,
 			password_hash TEXT NOT NULL
 		);
@@ -37,7 +36,7 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		);
-	`)
+	`) //看是否存在这样的table，如果不存在就创建一个，主键为username，password_hash不能为空
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -49,7 +48,7 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 		if err == nil {
 			_, err = db.Exec("INSERT INTO settings (key, value) VALUES ('global_salt', ?)", salt)
 		}
-	}
+	} //新建一个存储全局盐的table
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -59,6 +58,7 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 	return repository, nil
 }
 
+// FindByUsername 根据用户名查找用户
 func (r *SQLiteUserRepository) FindByUsername(username string) (User, bool, error) {
 	var user User
 	err := r.db.QueryRow(
@@ -74,6 +74,7 @@ func (r *SQLiteUserRepository) FindByUsername(username string) (User, bool, erro
 	return user, true, nil
 }
 
+// Create 创建一个新用户
 func (r *SQLiteUserRepository) Create(user User) error {
 	_, exists, err := r.FindByUsername(user.Username)
 	if err != nil {
@@ -90,6 +91,7 @@ func (r *SQLiteUserRepository) Create(user User) error {
 	return err
 }
 
+// Update 更新用户信息（暂时为更改密码）
 func (r *SQLiteUserRepository) Update(user User) error {
 	result, err := r.db.Exec(
 		"UPDATE users SET password_hash = ? WHERE username = ?",
@@ -109,12 +111,8 @@ func (r *SQLiteUserRepository) Update(user User) error {
 	return nil
 }
 
-var diaryUsernamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
+// SaveDiary 保存一篇日记
 func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
-	if !diaryUsernamePattern.MatchString(username) {
-		return fmt.Errorf("账号格式无效")
-	}
 	tableName := username + "_diary"
 	_, err := r.db.Exec(fmt.Sprintf(`
 		CREATE TABLE IF NOT EXISTS "%s" (
@@ -132,28 +130,26 @@ func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
 	return err
 }
 
+// ReadDiary 按写入顺序读取日记
 func (r *SQLiteUserRepository) ReadDiary(username string, limit int) ([]Diary, error) {
-	if !diaryUsernamePattern.MatchString(username) {
-		return nil, fmt.Errorf("账号格式无效")
-	}
 	tableName := username + "_diary"
 	rows, err := r.db.Query(
 		fmt.Sprintf(`SELECT date, message FROM "%s" ORDER BY rowid LIMIT ?`, tableName),
 		limit,
-	)
+	) //按照数据库里面的顺序一行行的找，最多返回limit条数据
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	diaries := make([]Diary, 0)
+	diaries := make([]Diary, 0) //最后查询到的日记以数组的形式响应
 	for rows.Next() {
 		var diary Diary
 		if err := rows.Scan(&diary.Date, &diary.Message); err != nil {
 			return nil, err
 		}
 		diary.Username = username
-		diaries = append(diaries, diary)
+		diaries = append(diaries, diary) //将得到的diary添加到数组中
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -161,6 +157,7 @@ func (r *SQLiteUserRepository) ReadDiary(username string, limit int) ([]Diary, e
 	return diaries, nil
 }
 
+// Close 关闭数据库
 func (r *SQLiteUserRepository) Close() error {
 	return r.db.Close()
-}
+} //每次打开数据库后都要关闭
