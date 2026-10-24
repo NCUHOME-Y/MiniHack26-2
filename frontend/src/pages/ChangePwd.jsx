@@ -55,7 +55,9 @@ function ChangePwd({ switchPage }) {
       <p className="subtitle">请填写信息以修改密码</p>
       
       <Form onFinish={onFinish} style={{ width: '100%' }} size="large">
-        <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
+        <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' },
+          { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '必须以字母开头，且只能包含字母、数字和下划线' }
+        ]}>
           <Input placeholder="请输入用户名" className="antd-input" />
         </Form.Item>
 
