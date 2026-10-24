@@ -8,7 +8,7 @@ import {
 import { JournalArchiveDialog } from './JournalArchiveDialog'
 import { JournalEditorDialog } from './JournalEditorDialog'
 import { useJournals } from '../hooks/useJournals'
-import { CURRENT_USER } from '../config/user'
+//import { CURRENT_USER } from '../config/user'
 import { formatJournalDate } from '../utils/time'
 
 function JournalSkeleton() {
@@ -33,7 +33,11 @@ function JournalEntryCard({ entry }) {
 }
 
 export function JournalPanel({ onToast, onAvatarClick }) {
-  const { items, total, status, addJournal, reload } = useJournals(3)
+  // const { items, total, status, addJournal, reload } = useJournals(3)
+  const username = localStorage.getItem('username') || '新用户';
+  const initial = username.charAt(0).toUpperCase();
+  const { items, total, status, addJournal, reload } = useJournals(3);
+
   const [editorOpen, setEditorOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
 
@@ -54,10 +58,10 @@ export function JournalPanel({ onToast, onAvatarClick }) {
     <aside className="journal-panel" aria-labelledby="journal-heading">
       <div className="journal-profile">
         <div className="journal-avatar" onClick={onAvatarClick} style={{ cursor: 'pointer' }}>
-          {CURRENT_USER.initial}
+          {initial}
         </div>
-        <p className="journal-profile__name">{CURRENT_USER.name}</p>
-        <p className="journal-profile__email">{CURRENT_USER.email}</p>
+        <p className="journal-profile__name">{username}</p>
+        <p className="journal-profile__email">{username}@example.com</p>
       </div>
 
       <button className="journal-write-button" type="button" onClick={openEditor}>
