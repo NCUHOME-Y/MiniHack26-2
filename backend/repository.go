@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"regexp"
 	_ "modernc.org/sqlite"
 )
 
@@ -111,8 +112,14 @@ func (r *SQLiteUserRepository) Update(user User) error {
 	return nil
 }
 
+//这里是设置用户名的限制，防止一些非法用户名（这个正则表达式是问的AI）
+var diaryUsernamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`) 
+
 // SaveDiary 保存一篇日记
 func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
+	if !diaryUsernamePattern.MatchString(username) {
+		return fmt.Errorf("账号格式无效")
+	}
 	tableName := username + "_diary"
 	_, err := r.db.Exec(fmt.Sprintf(`
 		CREATE TABLE IF NOT EXISTS "%s" (
@@ -132,6 +139,9 @@ func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
 
 // ReadDiary 按写入顺序读取日记
 func (r *SQLiteUserRepository) ReadDiary(username string, limit int) ([]Diary, error) {
+	if !diaryUsernamePattern.MatchString(username) {
+		return nil, fmt.Errorf("账号格式无效")
+	}
 	tableName := username + "_diary"
 	rows, err := r.db.Query(
 		fmt.Sprintf(`SELECT date, message FROM "%s" ORDER BY rowid LIMIT ?`, tableName),
