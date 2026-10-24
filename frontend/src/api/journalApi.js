@@ -1,20 +1,15 @@
 import { getCurrentUsername } from '../config/user'
+import { getAuthToken } from '../config/authToken'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
-
-// 用户名和密码由另一个登录页面提交。
-// 登录成功后，把后端返回的 token 保存到 localStorage 即可。
-// token 的 key 可以通过 VITE_AUTH_TOKEN_STORAGE_KEY 修改，默认是 "token"。
-const AUTH_TOKEN_STORAGE_KEY =
-  import.meta.env.VITE_AUTH_TOKEN_STORAGE_KEY || 'token'
 
 // 后端接口按 rowid 正序返回，先取足够多的记录，再由前端按日期倒序显示。
 const READ_LIMIT = 1000
 
-// 从 localStorage 读取另一个登录页面保存的 token。
+// token 由登录页写入 localStorage，这里统一从 authToken 读取。
 // 没有 token 时返回空对象，请求仍然会带上同源 cookie。
 function getAuthHeaders() {
-  const token = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+  const token = getAuthToken()
 
   if (!token) return {}
 

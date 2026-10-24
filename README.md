@@ -11,7 +11,7 @@
 ```text
 MiniHack26-2/
 ├─ backend/       Go 后端，监听 8080 端口
-└─ frontend/      React 前端，默认监听 5173 端口
+└─ frontend/      React 前端，默认监听 3000 端口
 ```
 
 ## 一、环境要求
@@ -83,12 +83,12 @@ npm run dev
 启动成功后，终端会显示类似：
 
 ```text
-Local: http://localhost:5173/
+Local: http://localhost:3000/
 ```
 
 在浏览器中打开这个地址即可使用。
 
-如果 5173 被占用，Vite 会自动使用其他端口，以终端实际显示的地址为准。
+前端端口已在 `frontend/vite.config.js` 中固定为 `3000`。如果 3000 被占用，Vite 会自动使用其他端口，以终端实际显示的地址为准。
 
 ## 四、使用方法
 

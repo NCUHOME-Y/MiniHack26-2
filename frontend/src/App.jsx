@@ -4,24 +4,25 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import ChangePwd from './pages/ChangePwd'; 
 import Home from './pages/Home.jsx'; //
+import { getAuthToken, clearAuthToken } from './config/authToken';
 
 function App() {
   const [currentPage, setCurrentPage] = useState(() => {
-    return localStorage.getItem('myToken') ? 'home' : 'login';
+    return getAuthToken() ? 'home' : 'login';
   });
 
   //退出登录的逻辑（通过onLogout传给主页面
   const handleLogout=async()=>{
-    const myToken= localStorage.getItem('myToken');
-    if(myToken){
+    const token = getAuthToken();
+    if(token){
       await fetch('/api/logout',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({token:myToken}),
+        body:JSON.stringify({token}),
       }).catch(()=>{});
 
     }
-    localStorage.removeItem('myToken');
+    clearAuthToken();
     localStorage.removeItem('username');
     setCurrentPage('login');
   }

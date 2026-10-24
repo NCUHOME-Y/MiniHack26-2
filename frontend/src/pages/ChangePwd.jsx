@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Form, Input, Button, message } from 'antd';
+import { getAuthToken, clearAuthToken } from '../config/authToken';
 
 function ChangePwd({ switchPage }) {
   const [loading, setLoading] = useState(false);
@@ -9,8 +10,8 @@ function ChangePwd({ switchPage }) {
     if (values.old_password === values.new_password) {
       return message.error("新密码不能和旧密码相同！");
     }
-    const myToken = localStorage.getItem('myToken');
-    if (!myToken) {
+    const token = getAuthToken();
+    if (!token) {
       message.error("登录过期，请重新登录");
       return switchPage('login');
     }
@@ -27,7 +28,7 @@ function ChangePwd({ switchPage }) {
         username: values.username,
         old_password: values.old_password,
         new_password: values.new_password,
-        token: myToken,// 放body
+        token,// 放body
       }),
     });
     const data = await res.json();
@@ -38,7 +39,7 @@ function ChangePwd({ switchPage }) {
 
       message.success("密码修改成功！请重新登录。");
       // 修改成功后清除旧 token，强制退回登录页
-      localStorage.removeItem('myToken');
+      clearAuthToken();
       localStorage.removeItem('username');//顺便把username也清了吧
       switchPage('login');
       
