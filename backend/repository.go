@@ -75,8 +75,14 @@ func (r *SQLiteUserRepository) FindByUsername(username string) (User, bool, erro
 	return user, true, nil
 }
 
+//这里是设置用户名的限制，防止一些非法用户名（这个正则表达式是问的AI）
+var diaryUsernamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`) //禁止用户名以数字开头，必须以字母或下划线开头，后面可以跟字母、数字或下划线
+
 // Create 创建一个新用户
 func (r *SQLiteUserRepository) Create(user User) error {
+	if !diaryUsernamePattern.MatchString(user.Username) {
+		return fmt.Errorf("账号格式无效")
+	}
 	_, exists, err := r.FindByUsername(user.Username)
 	if err != nil {
 		return err
@@ -92,7 +98,7 @@ func (r *SQLiteUserRepository) Create(user User) error {
 	return err
 }
 
-// Update 更新用户信息（暂时为更改密码）
+// Update 更改密码
 func (r *SQLiteUserRepository) Update(user User) error {
 	result, err := r.db.Exec(
 		"UPDATE users SET password_hash = ? WHERE username = ?",
@@ -111,9 +117,6 @@ func (r *SQLiteUserRepository) Update(user User) error {
 	}
 	return nil
 }
-
-//这里是设置用户名的限制，防止一些非法用户名（这个正则表达式是问的AI）
-var diaryUsernamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`) 
 
 // SaveDiary 保存一篇日记
 func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
