@@ -62,7 +62,7 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 func (r *SQLiteUserRepository) FindByUsername(username string) (User, bool, error) {
 	var user User
 	err := r.db.QueryRow(
-		"SELECT username, password_hash FROM users WHERE username = ?",
+		"SELECT username, password_hash FROM users WHERE username = ?", //以?作为占位符，防止SQL语句注入
 		username,
 	).Scan(&user.Username, &user.PasswordHash)
 	if err == sql.ErrNoRows {
