@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Form, Input, Button, message } from 'antd';
+import { setAuthToken } from '../config/authToken';
 
 function Login({ switchPage }) {
   const [loading, setLoading] = useState(false);//
@@ -24,7 +25,9 @@ function Login({ switchPage }) {
         throw new Error(data.message || '登录失败');
       }
 
-      localStorage.setItem('myToken', data.token);
+      // 与后端登录响应字段保持一致：data.token 写入统一的 token key，
+      // 日记接口、修改密码和退出登录都会从这个 key 读取。
+      setAuthToken(data.token);
       localStorage.setItem('username', data.username || values.username);
       
       // 强行拦截测试
