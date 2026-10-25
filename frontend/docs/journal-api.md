@@ -47,14 +47,13 @@ VITE_AUTH_TOKEN_STORAGE_KEY=你的token键名
 
 ### 接口名
 
-`读取日记` / `readDiaries`
+`读取日记` / `diary-read`
 
 ### 请求
 
 ```http
 POST /api/diary-read
 Content-Type: application/json
-Authorization: Bearer <token>
 ```
 
 ```json
@@ -114,14 +113,13 @@ Authorization: Bearer <token>
 
 ### 接口名
 
-`保存日记` / `saveDiary`
+`保存日记` / `diary-storage`
 
 ### 请求
 
 ```http
 POST /api/diary-storage
 Content-Type: application/json
-Authorization: Bearer <token>
 ```
 
 ```json
