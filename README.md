@@ -189,3 +189,4 @@ npm install
 ## 八、开发者接口文档
 
 日记接口说明见 [frontend/docs/journal-api.md](frontend/docs/journal-api.md)。
+[apifox](https://s.apifox.cn/688d7b39-e265-466a-b5b1-9e0669569d50)
