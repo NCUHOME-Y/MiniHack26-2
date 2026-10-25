@@ -41,7 +41,8 @@ function Register({ switchPage }) {
       <p className="subtitle">加入我们，开始专注</p>
       
       <Form onFinish={onFinish} style={{ width: '100%' }} size="large">
-        <Form.Item name="username" rules={[{ required: true, message: '请设置用户名' }]}>
+        <Form.Item name="username" rules={[{ required: true, message: '请设置用户名' },
+        { pattern: /^[a-zA-Z][a-zA-Z0-9_]*$/, message: '必须以字母开头，且只能包含字母、数字和下划线' } ]}>
           <Input placeholder="设置用户名" className="antd-input" />
         </Form.Item>
         
