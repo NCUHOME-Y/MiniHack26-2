@@ -79,6 +79,10 @@ npm run dev
 - 第一次运行需要执行 `npm install`
 - 以后可以直接执行 `npm run dev`
 - 前端依赖不会提交到仓库，所以每个人拉取代码后都需要安装一次
+- 如果npm命令无效，尝试
+  ```bash
+  Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+  ```
 
 启动成功后，终端会显示类似：
 
