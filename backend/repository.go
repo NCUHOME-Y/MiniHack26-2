@@ -2,8 +2,8 @@ package main
 
 import (
 	"database/sql"
-	"fmt"
 	"regexp"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -97,14 +97,14 @@ var diaryUsernamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // Create 创建一个新用户
 func (r *SQLiteUserRepository) Create(user User) error {
 	if !diaryUsernamePattern.MatchString(user.Username) {
-		return fmt.Errorf("账号格式无效")
+		return ErrInvalidUsername
 	}
 	_, exists, err := r.FindByUsername(user.Username)
 	if err != nil {
 		return err
 	}
 	if exists {
-		return fmt.Errorf("账号已存在")
+		return ErrAccountExists
 	}
 	_, err = r.db.Exec(
 		"INSERT INTO users (username, password_hash) VALUES (?, ?)",
@@ -129,7 +129,7 @@ func (r *SQLiteUserRepository) Update(user User) error {
 		return err
 	}
 	if rows == 0 {
-		return fmt.Errorf("用户不存在")
+		return ErrUserNotFound
 	}
 	return nil
 }
@@ -152,14 +152,14 @@ func (r *SQLiteUserRepository) findUserID(username string) (int64, bool, error) 
 // SaveDiary 保存一篇日记
 func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
 	if !diaryUsernamePattern.MatchString(username) {
-		return fmt.Errorf("账号格式无效")
+		return ErrInvalidUsername
 	}
 	userID, exists, err := r.findUserID(username)
 	if err != nil {
 		return err
 	}
 	if !exists {
-		return fmt.Errorf("用户不存在")
+		return ErrUserNotFound
 	}
 	// ON CONFLICT ... DO UPDATE 的意思是：撞上 UNIQUE(user_id, date) 就把旧内容改掉。
 	// 所以同一个人同一天写第二篇是"覆盖"，表里始终只留一行。
@@ -176,7 +176,7 @@ func (r *SQLiteUserRepository) SaveDiary(username, date, message string) error {
 // ReadDiary 按写入顺序读取日记
 func (r *SQLiteUserRepository) ReadDiary(username string, limit int) ([]Diary, error) {
 	if !diaryUsernamePattern.MatchString(username) {
-		return nil, fmt.Errorf("账号格式无效")
+		return nil, ErrInvalidUsername
 	}
 	userID, exists, err := r.findUserID(username)
 	if err != nil {

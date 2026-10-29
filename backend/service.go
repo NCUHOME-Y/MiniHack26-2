@@ -1,8 +1,26 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sync"
+)
+
+// 把错误定义成固定的变量，调用方用 errors.Is 判断。
+// 以前是拿 err.Error() == "用户不存在" 这种字符串比较，改一个字就悄悄失效了。
+//
+// 分成两类的意义：handler 靠它区分"客户端传错了"和"服务端出故障了"，
+// 前者返回 4xx，后者必须返回 5xx，不能混在一起。
+var (
+	// 客户端问题
+	ErrInvalidUsername  = errors.New("账号格式无效")
+	ErrAccountExists    = errors.New("账号已存在")
+	ErrEmptyCredential  = errors.New("账号或密码不能为空")
+	ErrEmptyPassword    = errors.New("密码不能为空")
+	ErrAccountNotExist  = errors.New("账号不存在")
+	ErrPasswordMismatch = errors.New("密码错误")
+	ErrUserNotFound     = errors.New("用户不存在")
+	ErrWrongPassword    = errors.New("旧密码错误")
 )
 
 // CheckPassword 校验密码是否正确
@@ -39,9 +57,8 @@ func (s *AuthService) Close() error {
 // Register 注册一个新用户
 func (s *AuthService) Register(username, password string) error {
 	if username == "" || password == "" {
-		err := fmt.Errorf("账号或密码不能为空")
-		fmt.Println("注册失败，", err)
-		return err
+		fmt.Println("注册失败，", ErrEmptyCredential)
+		return ErrEmptyCredential
 	}
 	if err := ensureGlobalSalt(); err != nil {
 		fmt.Println("注册失败，", err)
@@ -62,9 +79,8 @@ func (s *AuthService) Register(username, password string) error {
 // Login 校验账号密码
 func (s *AuthService) Login(username, password string) error {
 	if username == "" || password == "" {
-		err := fmt.Errorf("账号或密码不能为空")
-		fmt.Println("登录失败，", err)
-		return err
+		fmt.Println("登录失败，", ErrEmptyCredential)
+		return ErrEmptyCredential
 	}
 
 	user, exists, err := s.repository.FindByUsername(username)
@@ -73,14 +89,12 @@ func (s *AuthService) Login(username, password string) error {
 		return err
 	}
 	if !exists {
-		err := fmt.Errorf("账号不存在")
-		fmt.Println("登录失败，", err)
-		return err
+		fmt.Println("登录失败，", ErrAccountNotExist)
+		return ErrAccountNotExist
 	}
 	if !user.CheckPassword(password) {
-		err := fmt.Errorf("密码错误")
-		fmt.Println("登录失败，", err)
-		return err
+		fmt.Println("登录失败，", ErrPasswordMismatch)
+		return ErrPasswordMismatch
 	}
 
 	fmt.Println("登录成功！")
@@ -129,14 +143,14 @@ func (s *AuthService) AuthenticateToken(token string) (string, error) {
 // SetPassword 修改用户密码
 func (s *AuthService) SetPassword(username, password string) error {
 	if password == "" {
-		return fmt.Errorf("密码不能为空")
+		return ErrEmptyPassword
 	}
 	user, exists, err := s.repository.FindByUsername(username)
 	if err != nil {
 		return err
 	}
 	if !exists {
-		return fmt.Errorf("用户不存在")
+		return ErrUserNotFound
 	}
 	if err := ensureGlobalSalt(); err != nil {
 		return err
@@ -152,10 +166,22 @@ func (s *AuthService) ChangePassword(username, oldPassword, newPassword string) 
 		return err
 	}
 	if !exists {
-		return fmt.Errorf("用户不存在")
+		return ErrUserNotFound
 	}
 	if !user.CheckPassword(oldPassword) {
-		return fmt.Errorf("旧密码错误")
+		return ErrWrongPassword
 	}
 	return s.SetPassword(username, newPassword)
+}
+
+// SaveDiary 保存日记。
+// 加这一层包装是为了让 handler 拿不到 repository——身份只能从 token 来，
+// 没有别的入口可以绕过鉴权。
+func (s *AuthService) SaveDiary(username, date, message string) error {
+	return s.repository.SaveDiary(username, date, message)
+}
+
+// ReadDiary 读取日记
+func (s *AuthService) ReadDiary(username string, limit int) ([]Diary, error) {
+	return s.repository.ReadDiary(username, limit)
 }
