@@ -36,7 +36,7 @@ func registerHandler(auth *AuthService) gin.HandlerFunc {
 			switch {
 			case errors.Is(err, ErrAccountExists):
 				status = http.StatusConflict
-			case errors.Is(err, ErrEmptyCredential), errors.Is(err, ErrInvalidUsername):
+			case errors.Is(err, ErrEmptyCredential), errors.Is(err, ErrInvalidUsername), errors.Is(err, ErrPasswordTooLong):
 				status = http.StatusBadRequest
 			}
 			respondError(c, status, err)
@@ -107,7 +107,7 @@ func changePasswordHandler(auth *AuthService) gin.HandlerFunc {
 				status = http.StatusUnauthorized
 			case errors.Is(err, ErrUserNotFound):
 				status = http.StatusNotFound
-			case errors.Is(err, ErrEmptyPassword):
+			case errors.Is(err, ErrEmptyPassword), errors.Is(err, ErrPasswordTooLong):
 				status = http.StatusBadRequest
 			}
 			respondError(c, status, err)

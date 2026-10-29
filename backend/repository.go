@@ -33,15 +33,14 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 	// 日记只有 diary_entries 这一张表，所有人共用，靠 user_id 区分是谁写的。
 	// UNIQUE(user_id, date) 是"同一个人同一天只能有一篇"的硬性保证：由数据库来拦，
 	// 而不是在 Go 里先查一遍再判断（并发时那种写法会漏）。
+	//
+	// 注意：原来的 settings 表只用来存全局盐，改用 bcrypt 之后盐由它自己生成
+	// 并编码进哈希串，不再需要这张表，所以一并去掉了。
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS users (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			username TEXT NOT NULL UNIQUE,
 			password_hash TEXT NOT NULL
-		);
-		CREATE TABLE IF NOT EXISTS settings (
-			key TEXT PRIMARY KEY,
-			value TEXT NOT NULL
 		);
 		CREATE TABLE IF NOT EXISTS diary_entries (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,20 +54,6 @@ func NewSQLiteUserRepository(path string) (*SQLiteUserRepository, error) {
 		db.Close()
 		return nil, err
 	}
-	var salt string
-	err = db.QueryRow("SELECT value FROM settings WHERE key = 'global_salt'").Scan(&salt)
-	if err == sql.ErrNoRows {
-		salt, err = generateGlobalSalt()
-		if err == nil {
-			_, err = db.Exec("INSERT INTO settings (key, value) VALUES ('global_salt', ?)", salt)
-		}
-	} //新建一个存储全局盐的table
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	globalSalt = salt
-	globalSaltErr = nil
 	return repository, nil
 }
 

@@ -2,21 +2,44 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
-var globalSalt string // 全局盐值
-var globalSaltErr error // 全局盐值生成失败的错误信息（这个是后面AI加的，不太知道为什么）
+// bcrypt 只会处理密码的前 72 字节，超出部分被静默忽略。
+// 这里显式拦掉，避免出现"密码后半截根本没参与校验"这种很难察觉的问题。
+const maxPasswordBytes = 72
 
-//生成全局盐值
-func generateGlobalSalt() (string, error) {
-	salt := make([]byte, 32)
-	if _, err := rand.Read(salt); err != nil {
-		return "", fmt.Errorf("生成全局盐值失败: %w", err)
+// hashPassword 用 bcrypt 计算密码哈希。
+//
+// 相比以前"SHA-256 + 全局盐"的做法，这里有两个根本区别：
+//  1. 每次调用都会生成一个独立的随机盐，盐和 cost 一起编码在返回的字符串里
+//     （形如 $2a$10$...），所以不同用户就算密码相同，哈希也完全不同，
+//     而且不需要在数据库里另存盐。
+//  2. bcrypt 是故意设计得"慢"的算法：算一次要几十毫秒，正常登录感觉不到，
+//     但攻击者想暴力穷举就变得不可行。SHA-256 恰恰相反，GPU 每秒能算几十亿次。
+func hashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("生成密码哈希失败: %w", err)
 	}
-	return hex.EncodeToString(salt), nil
+	return string(hash), nil
+}
+
+// checkPasswordHash 校验明文密码和已存储的哈希是否匹配。
+// bcrypt 会从 hash 里读出当初用的盐，所以不需要额外传盐。
+func checkPasswordHash(hash, password string) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
+}
+
+// validatePassword 校验密码长度是否在 bcrypt 能完整处理的范围内。
+func validatePassword(password string) error {
+	if len([]byte(password)) > maxPasswordBytes {
+		return ErrPasswordTooLong
+	}
+	return nil
 }
 
 //随机token生成器
@@ -26,19 +49,4 @@ func generateToken() (string, error) {
 		return "", fmt.Errorf("生成身份 token 失败: %w", err)
 	}
 	return hex.EncodeToString(tokenBytes), nil
-}
-
-// ensureGlobalSalt 确保全局盐值已经生成（这个是和上面那个AI一起加的，不知道为什么要加）
-func ensureGlobalSalt() error {
-	if globalSaltErr != nil {
-		return globalSaltErr  //在generateGlobalSalt处不应该已经有生成错误的提示了吗
-	}
-	return nil
-}
-
-// hashPassword 用 SHA-256 计算密码和全局盐的哈希值
-func hashPassword(password string) string {
-	h := sha256.New()
-	h.Write([]byte(password + globalSalt))
-	return hex.EncodeToString(h.Sum(nil))
 }

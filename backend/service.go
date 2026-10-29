@@ -17,15 +17,17 @@ var (
 	ErrAccountExists    = errors.New("账号已存在")
 	ErrEmptyCredential  = errors.New("账号或密码不能为空")
 	ErrEmptyPassword    = errors.New("密码不能为空")
+	ErrPasswordTooLong  = errors.New("密码过长（最多 72 字节）")
 	ErrAccountNotExist  = errors.New("账号不存在")
 	ErrPasswordMismatch = errors.New("密码错误")
 	ErrUserNotFound     = errors.New("用户不存在")
 	ErrWrongPassword    = errors.New("旧密码错误")
 )
 
-// CheckPassword 校验密码是否正确
+// CheckPassword 校验密码是否正确。
+// 具体怎么比对交给 bcrypt：它会从存下来的哈希里读出当初用的盐。
 func (u *User) CheckPassword(password string) bool {
-	return hashPassword(password) == u.PasswordHash
+	return checkPasswordHash(u.PasswordHash, password)
 }
 
 // AuthService 封装用户信息
@@ -60,13 +62,18 @@ func (s *AuthService) Register(username, password string) error {
 		fmt.Println("注册失败，", ErrEmptyCredential)
 		return ErrEmptyCredential
 	}
-	if err := ensureGlobalSalt(); err != nil {
+	if err := validatePassword(password); err != nil {
+		fmt.Println("注册失败，", err)
+		return err
+	}
+	passwordHash, err := hashPassword(password)
+	if err != nil {
 		fmt.Println("注册失败，", err)
 		return err
 	}
 	user := User{
 		Username:     username,
-		PasswordHash: hashPassword(password),
+		PasswordHash: passwordHash,
 	}
 	if err := s.repository.Create(user); err != nil {
 		fmt.Println("注册失败，", err)
@@ -145,6 +152,9 @@ func (s *AuthService) SetPassword(username, password string) error {
 	if password == "" {
 		return ErrEmptyPassword
 	}
+	if err := validatePassword(password); err != nil {
+		return err
+	}
 	user, exists, err := s.repository.FindByUsername(username)
 	if err != nil {
 		return err
@@ -152,10 +162,11 @@ func (s *AuthService) SetPassword(username, password string) error {
 	if !exists {
 		return ErrUserNotFound
 	}
-	if err := ensureGlobalSalt(); err != nil {
+	passwordHash, err := hashPassword(password)
+	if err != nil {
 		return err
 	}
-	user.PasswordHash = hashPassword(password)
+	user.PasswordHash = passwordHash
 	return s.repository.Update(user)
 }
 
