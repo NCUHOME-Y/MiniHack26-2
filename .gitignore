@@ -7,3 +7,6 @@ backend/*.db-wal
 .DS_Store
 .idea/
 .vscode/
+
+# WorkBuddy AI 本地项目数据（记忆、缓存等，不入库）
+.workbuddy-ai/
