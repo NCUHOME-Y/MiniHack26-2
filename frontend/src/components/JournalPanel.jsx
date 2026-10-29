@@ -9,6 +9,7 @@ import { JournalArchiveDialog } from './JournalArchiveDialog'
 import { JournalEditorDialog } from './JournalEditorDialog'
 import { useJournals } from '../hooks/useJournals'
 //import { CURRENT_USER } from '../config/user'
+import { getSession } from '../config/session'
 import { formatJournalDate } from '../utils/time'
 
 function JournalSkeleton() {
@@ -34,8 +35,10 @@ function JournalEntryCard({ entry }) {
 
 export function JournalPanel({ onToast, onAvatarClick }) {
   // const { items, total, status, addJournal, reload } = useJournals(3)
-  const username = localStorage.getItem('username') || '新用户';
-  const initial = username.charAt(0).toUpperCase();
+  // 用户名只从登录态里取，不再有 "新用户" 这种兜底；
+  // 没登录时 App 只会渲染登录页，这里拿不到就显示空，绝不伪造身份
+  const username = getSession()?.username ?? ''
+  const initial = username ? username.charAt(0).toUpperCase() : ''
   const { items, total, status, addJournal, reload } = useJournals(3);
 
   const [editorOpen, setEditorOpen] = useState(false)

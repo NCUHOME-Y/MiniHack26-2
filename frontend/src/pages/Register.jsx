@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Form, Input, Button, message } from 'antd';
+import { request } from '../api/client';
 
 function Register({ switchPage }) {
   const [loading, setLoading] = useState(false);
@@ -10,20 +11,15 @@ function Register({ switchPage }) {
       //替换地址:
       //const url = 'http://127.0.0.1:4523/m1/8949616-8753380-default/api/register';
       
-     const res = await fetch('/api/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: values.username,
-        password: values.password,
-      }),
-    });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || '注册失败');
-      }
+      // 注册是公开接口，不需要 token；重名时后端返回 409，
+      // client 会把它抛成 ApiError，catch 里直接显示 error.message 即可
+      await request('/register', {
+        method: 'POST',
+        body: {
+          username: values.username,
+          password: values.password,
+        },
+      });
 
       message.success('注册成功！请去登录');
       switchPage('login');

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Form, Input, Button, message } from 'antd';
-import { setAuthToken } from '../config/authToken';
+import { request } from '../api/client';
+import { saveSession } from '../config/session';
 
 function Login({ switchPage }) {
   const [loading, setLoading] = useState(false);//
@@ -11,24 +12,16 @@ function Login({ switchPage }) {
       // 替换地址
       // const url = 'http://localhost:8080/api/login';
       
-      const res = await fetch('/api/login', {
+      // 请求体里只有账号密码：token 由 client 统一注入 Authorization 头
+      const data = await request('/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           username: values.username,
           password: values.password,
-        }),
+        },
       });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || '登录失败');
-      }
-
-      // 与后端登录响应字段保持一致：data.token 写入统一的 token key，
-      // 日记接口、修改密码和退出登录都会从这个 key 读取。
-      setAuthToken(data.token);
-      localStorage.setItem('username', data.username || values.username);
+      // 存下的 username 只用于界面显示，不再作为身份凭据传给后端
+      saveSession({ token: data.token, username: data.username || values.username });
       
       // 强行拦截测试
       //if (values.password !== '123456') {
